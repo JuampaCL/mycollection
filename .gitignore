@@ -46,3 +46,33 @@ next-env.d.ts
 .eslintcache
 .turbo
 .swc
+
+# monorepo frontend Next.js
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+frontend/build/
+frontend/.env*.local
+frontend/.env
+
+# backend Python
+backend/.venv/
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+*.egg-info/
+backend/*.db
+backend/*.sqlite3
+*.db
+*.sqlite3
+backend/.env
+backend/.env*.local
+backend/uploads/*
+!backend/uploads/.gitkeep
+backend/.e2e_tmp/
+frontend/playwright-report/
+frontend/test-results/
+
+
