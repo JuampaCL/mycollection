@@ -201,7 +201,7 @@ El sistema provee categorías predefinidas con campos adaptados en UI que nutren
 2. **Proyecto Backend en Vercel**:
    - Importar el repositorio en Vercel seleccionando **Root Directory: `backend`**.
    - Configurar variables de entorno: `DATABASE_URL` (o `POSTGRES_URL`), `JWT_SECRET_KEY`, `BLOB_READ_WRITE_TOKEN`, `COOKIE_SECURE=true`.
-   - Ejecutar migraciones contra producción una sola vez desde local o CI: `DATABASE_URL="..." uv run alembic upgrade head`.
+   - Las migraciones se aplican solas en cada build de Vercel (`backend/scripts/vercel_build.py`, declarado en `[tool.vercel.scripts]` de `pyproject.toml`). En producción el build falla si faltan `DATABASE_URL`/`POSTGRES_URL` o `JWT_SECRET_KEY`. También se pueden correr a mano: `DATABASE_URL="..." uv run alembic upgrade head`.
 3. **Proyecto Frontend en Vercel**:
    - Importar el mismo repositorio seleccionando **Root Directory: `frontend`**.
    - Configurar `BACKEND_URL=https://<tu-proyecto-backend>.vercel.app`.
