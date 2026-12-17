@@ -26,7 +26,7 @@
 ### Análisis de Costos en Vercel (Plan Hobby vs. Pro)
 
 - **Vercel Hobby ($0/mes, uso personal no comercial)**:
-  - Las **Vercel Python Functions** (para desplegar `backend/` con FastAPI vía `backend/vercel.json` y `backend/api/index.py`) están **incluidas sin costo ($0)** dentro del plan Hobby.
+  - Las **Vercel Python Functions** (para desplegar `backend/` con FastAPI con el preset FastAPI de Vercel, entrypoint `app.main:app` en `backend/pyproject.toml`) están **incluidas sin costo ($0)** dentro del plan Hobby.
   - Cuotas mensuales gratuitas del plan Hobby: hasta **1,000,000 invocaciones**, **4 CPU-hours activas**, **360 GB-hours de memoria** y **100 GB de transferencia**. Duración máxima hasta 300s (Fluid Compute) y bundle descomprimido de Python hasta 500 MB.
   - Al superar cuotas en Hobby, el proyecto se pausa hasta el siguiente ciclo en lugar de generar cobros automáticos.
 - **Vercel Pro ($20/mes por usuario)**:
