@@ -31,5 +31,8 @@ pythonpath = ["."]
 testpaths = ["tests"]
 asyncio_default_fixture_loop_scope = "function"
 
+[tool.vercel]
+entrypoint = "app.main:app"
+
 [tool.vercel.scripts]
 build = "python scripts/vercel_build.py"
