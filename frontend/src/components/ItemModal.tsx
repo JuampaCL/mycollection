@@ -71,7 +71,12 @@ export function ItemModal({
     if (book.language) {
       setExtraAttributes((prev) => ({ ...prev, Idioma: book.language! }));
     }
-    if (book.coverUrl && !imageUrl.trim()) {
+    if (book.format) {
+      setExtraAttributes((prev) => ({ ...prev, Formato: book.format! }));
+    }
+    // La portada se reemplaza si no había imagen o si venía de otra sugerencia.
+    const coverFromCatalog = imageUrl.startsWith("https://covers.openlibrary.org/");
+    if (book.coverUrl && (!imageUrl.trim() || coverFromCatalog)) {
       setImageUrl(book.coverUrl);
       setImageSource("url");
     }
