@@ -1,17 +1,14 @@
 "use client";
 
 import React, { useEffect, useId, useRef, useState } from "react";
-import { BookOpen, Layers, Loader2, X } from "lucide-react";
-import {
-  fetchEditions,
-  searchBooks,
-  type BookSuggestion,
-} from "@/lib/bookLookup";
+import { Package, Layers, Loader2, X } from "lucide-react";
+import type { CatalogProvider, CatalogSuggestion } from "@/lib/catalog";
 
-interface BookTitleAutocompleteProps {
+interface CatalogAutocompleteProps {
+  provider: CatalogProvider;
   value: string;
   onChange: (value: string) => void;
-  onSelect: (book: BookSuggestion) => void;
+  onSelect: (suggestion: CatalogSuggestion) => void;
   placeholder?: string;
   className?: string;
   /** Milisegundos de espera tras la última tecla antes de consultar. */
@@ -19,36 +16,45 @@ interface BookTitleAutocompleteProps {
   minChars?: number;
 }
 
-function BookRow({ book }: { book: BookSuggestion }) {
-  const meta = [book.authors.slice(0, 2).join(", "), book.publisher, book.year]
-    .filter(Boolean)
-    .join(" · ");
+/** Miniatura más liviana para la lista, según el catálogo de origen. */
+function thumbnailUrl(url: string): string {
+  if (url.includes("covers.openlibrary.org")) return url.replace("-L.jpg", "-S.jpg");
+  if (url.includes("coverartarchive.org")) return url.replace(/front-\d+$/, "front-250");
+  if (url.includes("Special:FilePath")) return url.replace(/width=\d+/, "width=120");
+  return url;
+}
+
+function SuggestionRow({ item }: { item: CatalogSuggestion }) {
+  const [coverFailed, setCoverFailed] = useState(false);
+  const meta = item.meta;
   return (
     <>
       <div className="flex h-12 w-8 shrink-0 items-center justify-center overflow-hidden rounded bg-[#F3EFE8]">
-        {book.coverUrl ? (
+        {item.coverUrl && !coverFailed ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img
-            src={book.coverUrl.replace("-L.jpg", "-S.jpg")}
+            src={thumbnailUrl(item.coverUrl)}
             alt=""
             className="h-full w-full object-cover"
             loading="lazy"
+            onError={() => setCoverFailed(true)}
           />
         ) : (
-          <BookOpen className="h-4 w-4 text-[#A8A29E]" />
+          <Package className="h-4 w-4 text-[#A8A29E]" />
         )}
       </div>
       <div className="min-w-0">
         <p className="line-clamp-2 text-sm font-medium text-[#1C1917]">
-          {book.title}
+          {item.title}
         </p>
-        {meta && <p className="truncate text-xs text-[#78716C]">{meta}</p>}
+        {meta && <p className="line-clamp-2 text-xs text-[#78716C]">{meta}</p>}
       </div>
     </>
   );
 }
 
-export function BookTitleAutocomplete({
+export function CatalogAutocomplete({
+  provider,
   value,
   onChange,
   onSelect,
@@ -56,9 +62,9 @@ export function BookTitleAutocomplete({
   className,
   debounceMs = 350,
   minChars = 3,
-}: BookTitleAutocompleteProps) {
+}: CatalogAutocompleteProps) {
   const listId = useId();
-  const [suggestions, setSuggestions] = useState<BookSuggestion[]>([]);
+  const [suggestions, setSuggestions] = useState<CatalogSuggestion[]>([]);
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -69,9 +75,9 @@ export function BookTitleAutocomplete({
   const containerRef = useRef<HTMLDivElement | null>(null);
 
   // Obra elegida: permite escoger después una edición o tomo concreto.
-  const [chosenWork, setChosenWork] = useState<BookSuggestion | null>(null);
+  const [chosenWork, setChosenWork] = useState<CatalogSuggestion | null>(null);
   const [editionsOpen, setEditionsOpen] = useState(false);
-  const [editions, setEditions] = useState<BookSuggestion[] | null>(null);
+  const [editions, setEditions] = useState<CatalogSuggestion[] | null>(null);
   const [editionsLoading, setEditionsLoading] = useState(false);
   const [editionsFailed, setEditionsFailed] = useState(false);
   const [editionFilter, setEditionFilter] = useState("");
@@ -87,7 +93,7 @@ export function BookTitleAutocomplete({
       setLoading(true);
       setFailed(false);
       try {
-        const results = await searchBooks(trimmed, controller.signal);
+        const results = await provider.search(trimmed, controller.signal);
         setSuggestions(results);
         setActiveIndex(-1);
         setOpen(true);
@@ -106,7 +112,7 @@ export function BookTitleAutocomplete({
       clearTimeout(timer);
       controller.abort();
     };
-  }, [query, debounceMs, minChars]);
+  }, [query, debounceMs, minChars, provider]);
 
   useEffect(() => {
     const handleClick = (e: MouseEvent) => {
@@ -116,19 +122,19 @@ export function BookTitleAutocomplete({
     return () => document.removeEventListener("mousedown", handleClick);
   }, []);
 
-  const choose = (book: BookSuggestion) => {
+  const choose = (item: CatalogSuggestion) => {
     setQuery(null);
     setSuggestions([]);
     setOpen(false);
     setActiveIndex(-1);
-    setChosenWork(book.editionCount > 1 ? book : null);
+    setChosenWork(provider.editions && (item.editionCount ?? 0) > 1 ? item : null);
     setEditions(null);
     setEditionsOpen(false);
-    onSelect(book);
+    onSelect(item);
   };
 
   const openEditions = async () => {
-    if (!chosenWork) return;
+    if (!chosenWork || !provider.editions) return;
     setEditionsOpen(true);
     setEditionFilter("");
     if (editions) return;
@@ -138,7 +144,7 @@ export function BookTitleAutocomplete({
     setEditionsLoading(true);
     setEditionsFailed(false);
     try {
-      setEditions(await fetchEditions(chosenWork, controller.signal));
+      setEditions(await provider.editions(chosenWork, controller.signal));
     } catch (err) {
       if ((err as Error).name !== "AbortError") setEditionsFailed(true);
     } finally {
@@ -146,7 +152,7 @@ export function BookTitleAutocomplete({
     }
   };
 
-  const chooseEdition = (edition: BookSuggestion) => {
+  const chooseEdition = (edition: CatalogSuggestion) => {
     setEditionsOpen(false);
     onSelect(edition);
   };
@@ -159,7 +165,7 @@ export function BookTitleAutocomplete({
     .filter(Boolean);
   const visibleEditions = (editions ?? []).filter((e) => {
     if (filterWords.length === 0) return true;
-    const haystack = [e.title, e.publisher, e.year, e.isbn, e.language]
+    const haystack = [e.title, e.meta, e.model, ...Object.values(e.extra)]
       .filter(Boolean)
       .join(" ")
       .toLowerCase();
@@ -214,7 +220,7 @@ export function BookTitleAutocomplete({
       />
       {searching && (
         <Loader2
-          aria-label="Buscando libros"
+          aria-label="Buscando en el catálogo"
           className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-[#A8A29E]"
         />
       )}
@@ -223,35 +229,35 @@ export function BookTitleAutocomplete({
         <div className="absolute left-0 right-0 z-20 mt-1 overflow-hidden rounded-xl border border-[#E7E2DA] bg-white shadow-lg">
           {suggestions.length > 0 ? (
             <ul id={listId} role="listbox" className="max-h-72 overflow-y-auto py-1">
-              {suggestions.map((book, index) => (
+              {suggestions.map((item, index) => (
                 <li
-                  key={`${book.key}-${index}`}
+                  key={`${item.key}-${index}`}
                   id={`${listId}-opt-${index}`}
                   role="option"
                   aria-selected={index === activeIndex}
                   // mousedown para elegir antes de que el input pierda el foco
                   onMouseDown={(e) => {
                     e.preventDefault();
-                    choose(book);
+                    choose(item);
                   }}
                   onMouseEnter={() => setActiveIndex(index)}
                   className={`flex cursor-pointer items-center gap-3 px-3 py-2 ${
                     index === activeIndex ? "bg-[#FAF8F5]" : ""
                   }`}
                 >
-                  <BookRow book={book} />
+                  <SuggestionRow item={item} />
                 </li>
               ))}
             </ul>
           ) : (
             <p id={listId} className="px-3 py-2.5 text-xs text-[#78716C]">
               {failed
-                ? "No se pudo consultar el catálogo de libros. Puedes completar los datos a mano."
-                : "Sin coincidencias en Open Library. Puedes completar los datos a mano."}
+                ? `No se pudo consultar ${provider.name}. Puedes completar los datos a mano.`
+                : `Sin coincidencias en ${provider.name}. Puedes completar los datos a mano.`}
             </p>
           )}
           <p className="border-t border-[#EFEAE2] bg-[#FAF8F5] px-3 py-1.5 text-[10px] text-[#A8A29E]">
-            Sugerencias de Open Library · todo queda editable
+            Sugerencias de {provider.name} · todo queda editable
           </p>
         </div>
       )}
@@ -263,7 +269,7 @@ export function BookTitleAutocomplete({
           className="mt-1.5 inline-flex items-center gap-1.5 text-xs font-medium text-[#C85A32] hover:underline"
         >
           <Layers className="h-3.5 w-3.5" />
-          Elegir otra edición o tomo ({chosenWork.editionCount} en Open Library)
+          Elegir otra edición o tomo ({chosenWork.editionCount} en {provider.name})
         </button>
       )}
 
@@ -309,7 +315,7 @@ export function BookTitleAutocomplete({
                     onClick={() => chooseEdition(edition)}
                     className="flex w-full items-center gap-3 px-3 py-2 text-left hover:bg-[#FAF8F5]"
                   >
-                    <BookRow book={edition} />
+                    <SuggestionRow item={edition} />
                   </button>
                 </li>
               ))}
