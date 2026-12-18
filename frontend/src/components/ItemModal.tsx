@@ -11,6 +11,8 @@ import type {
   ItemStatus,
 } from "@/lib/types";
 import { ImagePicker } from "@/components/ImagePicker";
+import { BookTitleAutocomplete } from "@/components/BookTitleAutocomplete";
+import type { BookSuggestion } from "@/lib/bookLookup";
 
 interface ItemModalProps {
   collectionId: string;
@@ -53,6 +55,27 @@ export function ItemModal({
   );
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // Al elegir un libro sugerido, rellenamos solo los datos que vengan del
+  // catálogo; el resto se mantiene y todo sigue siendo editable.
+  const applyBookSuggestion = (book: BookSuggestion) => {
+    setTitle(book.title.slice(0, 200));
+    if (book.authors.length > 0) {
+      setCreator(book.authors.slice(0, 3).join(", ").slice(0, 160));
+    }
+    if (book.publisher) setBrand(book.publisher.slice(0, 120));
+    if (book.isbn) setModelOrEdition(book.isbn);
+    if (book.year && book.year >= 1800 && book.year <= 2100) {
+      setReleaseYear(String(book.year));
+    }
+    if (book.language) {
+      setExtraAttributes((prev) => ({ ...prev, Idioma: book.language! }));
+    }
+    if (book.coverUrl && !imageUrl.trim()) {
+      setImageUrl(book.coverUrl);
+      setImageSource("url");
+    }
+  };
 
   const addTag = () => {
     const cleaned = tagDraft.trim();
@@ -175,15 +198,25 @@ export function ItemModal({
             <label className="mb-1 block text-sm font-medium text-[#1C1917]">
               Título / Nombre *
             </label>
-            <input
-              type="text"
-              required
-              maxLength={200}
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder={catMeta.titlePlaceholder}
-              className="w-full rounded-xl border border-[#E7E2DA] px-3.5 py-2.5 text-sm focus:border-[#C85A32] focus:outline-none"
-            />
+            {category === "books" ? (
+              <BookTitleAutocomplete
+                value={title}
+                onChange={setTitle}
+                onSelect={applyBookSuggestion}
+                placeholder={catMeta.titlePlaceholder}
+                className="w-full rounded-xl border border-[#E7E2DA] px-3.5 py-2.5 pr-9 text-sm focus:border-[#C85A32] focus:outline-none"
+              />
+            ) : (
+              <input
+                type="text"
+                required
+                maxLength={200}
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                placeholder={catMeta.titlePlaceholder}
+                className="w-full rounded-xl border border-[#E7E2DA] px-3.5 py-2.5 text-sm focus:border-[#C85A32] focus:outline-none"
+              />
+            )}
           </div>
 
           <div className="grid gap-3 sm:grid-cols-2">
