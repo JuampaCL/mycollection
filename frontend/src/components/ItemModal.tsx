@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import { Check, Gift, Loader2, Plus, X } from "lucide-react";
 import { apiRequest } from "@/lib/api";
 import { CONDITION_OPTIONS, getCategoryMeta } from "@/lib/categories";
@@ -11,8 +11,24 @@ import type {
   ItemStatus,
 } from "@/lib/types";
 import { ImagePicker } from "@/components/ImagePicker";
-import { BookTitleAutocomplete } from "@/components/BookTitleAutocomplete";
-import type { BookSuggestion } from "@/lib/bookLookup";
+import { CatalogAutocomplete } from "@/components/CatalogAutocomplete";
+import { getCatalogProvider, type CatalogSuggestion } from "@/lib/catalog";
+
+const CATALOG_IMAGE_HOSTS = [
+  "https://covers.openlibrary.org/",
+  "https://coverartarchive.org/",
+  "https://commons.wikimedia.org/",
+];
+
+/** Comprueba que una imagen remota cargue (p. ej. portadas que pueden no existir). */
+function imageExists(url: string): Promise<boolean> {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => resolve(true);
+    img.onerror = () => resolve(false);
+    img.src = url;
+  });
+}
 
 interface ItemModalProps {
   collectionId: string;
@@ -31,6 +47,7 @@ export function ItemModal({
 }: ItemModalProps) {
   const isEditing = Boolean(item);
   const catMeta = getCategoryMeta(category);
+  const catalog = useMemo(() => getCatalogProvider(category), [category]);
 
   const [title, setTitle] = useState(item?.title ?? "");
   const [status, setStatus] = useState<ItemStatus>(item?.status ?? "owned");
@@ -56,29 +73,34 @@ export function ItemModal({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Al elegir un libro sugerido, rellenamos solo los datos que vengan del
-  // catálogo; el resto se mantiene y todo sigue siendo editable.
-  const applyBookSuggestion = (book: BookSuggestion) => {
-    setTitle(book.title.slice(0, 200));
-    if (book.authors.length > 0) {
-      setCreator(book.authors.slice(0, 3).join(", ").slice(0, 160));
+  // Al elegir una sugerencia del catálogo rellenamos solo los datos que
+  // vengan; el resto se mantiene y todo sigue siendo editable.
+  const applySuggestion = (suggestion: CatalogSuggestion) => {
+    setTitle(suggestion.title.slice(0, 200));
+    if (suggestion.creator) setCreator(suggestion.creator.slice(0, 160));
+    if (suggestion.brand) setBrand(suggestion.brand.slice(0, 120));
+    if (suggestion.model) setModelOrEdition(suggestion.model.slice(0, 160));
+    if (suggestion.year && suggestion.year >= 1800 && suggestion.year <= 2100) {
+      setReleaseYear(String(suggestion.year));
     }
-    if (book.publisher) setBrand(book.publisher.slice(0, 120));
-    if (book.isbn) setModelOrEdition(book.isbn);
-    if (book.year && book.year >= 1800 && book.year <= 2100) {
-      setReleaseYear(String(book.year));
+    const knownKeys = new Set(catMeta.extraFields.map((f) => f.key));
+    const extras = Object.entries(suggestion.extra).filter(([k]) => knownKeys.has(k));
+    if (extras.length) {
+      setExtraAttributes((prev) => ({ ...prev, ...Object.fromEntries(extras) }));
     }
-    if (book.language) {
-      setExtraAttributes((prev) => ({ ...prev, Idioma: book.language! }));
-    }
-    if (book.format) {
-      setExtraAttributes((prev) => ({ ...prev, Formato: book.format! }));
-    }
-    // La portada se reemplaza si no había imagen o si venía de otra sugerencia.
-    const coverFromCatalog = imageUrl.startsWith("https://covers.openlibrary.org/");
-    if (book.coverUrl && (!imageUrl.trim() || coverFromCatalog)) {
-      setImageUrl(book.coverUrl);
+
+    // La portada se usa si no había imagen o si venía de otra sugerencia.
+    const coverFromCatalog = CATALOG_IMAGE_HOSTS.some((h) => imageUrl.startsWith(h));
+    const cover = suggestion.coverUrl;
+    if (!cover || (imageUrl.trim() && !coverFromCatalog)) return;
+    const applyCover = () => {
+      setImageUrl(cover);
       setImageSource("url");
+    };
+    if (suggestion.coverUnverified) {
+      imageExists(cover).then((ok) => ok && applyCover());
+    } else {
+      applyCover();
     }
   };
 
@@ -203,11 +225,12 @@ export function ItemModal({
             <label className="mb-1 block text-sm font-medium text-[#1C1917]">
               Título / Nombre *
             </label>
-            {category === "books" ? (
-              <BookTitleAutocomplete
+            {catalog ? (
+              <CatalogAutocomplete
+                provider={catalog}
                 value={title}
                 onChange={setTitle}
-                onSelect={applyBookSuggestion}
+                onSelect={applySuggestion}
                 placeholder={catMeta.titlePlaceholder}
                 className="w-full rounded-xl border border-[#E7E2DA] px-3.5 py-2.5 pr-9 text-sm focus:border-[#C85A32] focus:outline-none"
               />

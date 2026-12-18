@@ -49,13 +49,18 @@ function mockFetch(
     if (String(input).startsWith("https://openlibrary.org/")) {
       return jsonResponse({ docs: books });
     }
+    if (String(input).startsWith("https://musicbrainz.org/")) {
+      return jsonResponse({ releases: books });
+    }
     return jsonResponse(apiBody, apiStatus);
   });
 }
 
 function apiCalls(fetchMock: ReturnType<typeof mockFetch>) {
   return fetchMock.mock.calls.filter(
-    ([url]) => !String(url).startsWith("https://openlibrary.org/")
+    ([url]) =>
+      !String(url).startsWith("https://openlibrary.org/") &&
+      !String(url).startsWith("https://musicbrainz.org/")
   );
 }
 
@@ -221,21 +226,22 @@ describe("ItemModal", () => {
     });
   });
 
-  it("does not show book suggestions for other categories", async () => {
+  it("has no catalog autocomplete for categories without a public catalog", async () => {
     const user = userEvent.setup();
     const fetchMock = mockFetch(sampleItem);
 
     render(
       <ItemModal
         collectionId="col-1"
-        category="vinyl"
+        category="stickers"
         onClose={vi.fn()}
         onSaved={vi.fn()}
       />
     );
 
-    expect(screen.getByPlaceholderText("Ej. Clics Modernos")).not.toHaveAttribute("role", "combobox");
-    await user.type(screen.getByPlaceholderText("Ej. Clics Modernos"), "Clics");
+    const input = screen.getByPlaceholderText("Ej. Lionel Messi #19");
+    expect(input).not.toHaveAttribute("role", "combobox");
+    await user.type(input, "Messi");
     await new Promise((r) => setTimeout(r, 450));
     expect(fetchMock).not.toHaveBeenCalled();
   });
@@ -315,6 +321,35 @@ describe("ItemModal", () => {
     expect(screen.getByPlaceholderText("Tapa dura / Rústica")).toHaveValue("Tapa dura");
     // La portada del tomo anterior se reemplaza por la del tomo elegido
     expect(screen.getByText("https://covers.openlibrary.org/b/id/99-L.jpg")).toBeInTheDocument();
+  });
+
+  it("autocompletes vinyl releases from MusicBrainz", async () => {
+    const user = userEvent.setup();
+    mockFetch(sampleItem, 201, [
+      {
+        id: "mbid-1",
+        title: "Clics modernos",
+        date: "1983",
+        country: "AR",
+        "artist-credit": [{ name: "Charly García" }],
+        "label-info": [{ "catalog-number": "SG 50.006", label: { name: "SG Discos" } }],
+        media: [{ format: '12" Vinyl' }],
+      },
+    ]);
+
+    render(
+      <ItemModal collectionId="col-1" category="vinyl" onClose={vi.fn()} onSaved={vi.fn()} />
+    );
+
+    const input = screen.getByPlaceholderText("Ej. Clics Modernos");
+    await user.type(input, "clics");
+    await user.click(await screen.findByRole("option", { name: /Clics modernos/ }));
+
+    expect(input).toHaveValue("Clics modernos");
+    expect(screen.getByPlaceholderText(/Charly García, Pink Floyd/)).toHaveValue("Charly García");
+    expect(screen.getByPlaceholderText(/SG Discos, Harvest/)).toHaveValue("SG Discos");
+    expect(screen.getByPlaceholderText(/LP 180g/)).toHaveValue('12" Vinyl · SG 50.006');
+    expect(screen.getByPlaceholderText("Ej. 1983")).toHaveValue(1983);
   });
 
 });
