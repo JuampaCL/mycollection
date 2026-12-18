@@ -36,8 +36,16 @@ function jsonResponse(body: unknown, status = 200) {
  * Mockea fetch: las consultas a Open Library (autocompletado de libros)
  * devuelven `books`, y las llamadas a la API propia devuelven `apiBody`.
  */
-function mockFetch(apiBody: unknown, apiStatus = 200, books: unknown[] = []) {
+function mockFetch(
+  apiBody: unknown,
+  apiStatus = 200,
+  books: unknown[] = [],
+  editions: unknown[] = []
+) {
   return vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+    if (String(input).includes("/editions.json")) {
+      return jsonResponse({ entries: editions });
+    }
     if (String(input).startsWith("https://openlibrary.org/")) {
       return jsonResponse({ docs: books });
     }
@@ -231,4 +239,82 @@ describe("ItemModal", () => {
     await new Promise((r) => setTimeout(r, 450));
     expect(fetchMock).not.toHaveBeenCalled();
   });
+  it("lets the user pick a specific volume or edition of the chosen work", async () => {
+    const user = userEvent.setup();
+    mockFetch(
+      sampleItem,
+      201,
+      [
+        {
+          key: "/works/OL27448W",
+          title: "The Lord of the Rings",
+          author_name: ["J.R.R. Tolkien"],
+          edition_count: 3,
+          editions: {
+            docs: [
+              {
+                title: "El Señor de los Anillos",
+                subtitle: "III. El Retorno del Rey",
+                publisher: ["Minotauro"],
+                isbn: ["9789505470662"],
+                publish_date: ["2004"],
+                language: ["spa"],
+                cover_i: 10,
+              },
+            ],
+          },
+        },
+      ],
+      [
+        {
+          key: "/books/OL2M",
+          title: "El Señor de los Anillos",
+          subtitle: "I. La Comunidad del Anillo",
+          publishers: ["Minotauro"],
+          publish_date: "2002",
+          isbn_13: ["9788445071403"],
+          languages: [{ key: "/languages/spa" }],
+          covers: [99],
+          physical_format: "Hardcover",
+        },
+        {
+          key: "/books/OL4M",
+          title: "El Señor de los Anillos",
+          subtitle: "II. Las Dos Torres",
+          publishers: ["Minotauro"],
+          publish_date: "2002",
+          languages: [{ key: "/languages/spa" }],
+        },
+      ]
+    );
+
+    render(
+      <ItemModal collectionId="col-1" category="books" onClose={vi.fn()} onSaved={vi.fn()} />
+    );
+
+    await user.type(screen.getByPlaceholderText("Ej. Dune"), "señor de los anillos");
+    await user.click(
+      await screen.findByRole("option", { name: /III\. El Retorno del Rey/ })
+    );
+    expect(screen.getByPlaceholderText("Ej. Dune")).toHaveValue(
+      "El Señor de los Anillos: III. El Retorno del Rey"
+    );
+
+    await user.click(screen.getByRole("button", { name: /Elegir otra edición o tomo/ }));
+    await user.type(await screen.findByLabelText("Filtrar ediciones"), "comunidad");
+    expect(screen.queryByText(/Las Dos Torres/)).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /La Comunidad del Anillo/ }));
+
+    expect(screen.getByPlaceholderText("Ej. Dune")).toHaveValue(
+      "El Señor de los Anillos: I. La Comunidad del Anillo"
+    );
+    expect(screen.getByPlaceholderText(/Frank Herbert/i)).toHaveValue("J.R.R. Tolkien");
+    expect(screen.getByPlaceholderText(/Tapa dura ilustrada/i)).toHaveValue("9788445071403");
+    expect(screen.getByPlaceholderText("Ej. 1983")).toHaveValue(2002);
+    expect(screen.getByPlaceholderText("Tapa dura / Rústica")).toHaveValue("Tapa dura");
+    // La portada del tomo anterior se reemplaza por la del tomo elegido
+    expect(screen.getByText("https://covers.openlibrary.org/b/id/99-L.jpg")).toBeInTheDocument();
+  });
+
 });
